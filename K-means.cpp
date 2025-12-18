@@ -43,58 +43,75 @@ int main(){
         centers[i] = clients[i];
     }
 
-    int fen = clients_num / K;
-    int over = clients_num % K;
-
+    /*
+        多出的人依次分配给编号较小的中心组;
+        比如11人，3组；
+        3组每组至少分配3人，剩下2人，那么剩下的2人分到前面的组
+        分组结果3+1， 3+1， 3；
+    */
+    int fen = clients_num / K; // 每组至少分配
+    int over = clients_num % K; // 剩下的
     vector<int> cap(K);
     for(int i=0; i<K; i++){
+        // 剩下的分到前面的组
         cap[i] = (i<over) ? fen + 1 : fen;
     }
 
+    /*
+        客户被分配到距离自己最近且该组未满规定容量的中心;
+        若该组容量已满，则分配给下一个最近、编号更小的可收组。
+    */
     while(1){
         vector<vector<vector<int>> > groups(K);
-        vector<int> group_size(K, 0);
-
         for(auto& client:clients){
-            vector<pair<int, int>> distances;
+            // 当前客户距离每个中心的距离
+            vector<pair<int, int>> distances; // 距离 聚类ID
             for(int i=0; i<K; i++){
                 int dist = compute_distance(client, centers[i]);
                 distances.emplace_back(dist, i);
             }
 
+            /*
+                第一优先级：pair.first（距离）→ 从小到大
+                第二优先级：pair.second（聚类ID）→ 从小到大
+            */
             sort(distances.begin(), distances.end(),
             [](const pair<int, int>& a, const pair<int, int> &b){
-                if(a.first != b.first) return a.first < b.first;
-                return a.second < b.second;
+                if(a.first != b.first) 
+                    return a.first < b.first;
+                else
+                    return a.second < b.second;
             });
 
+            /*
+                客户被分配到距离自己最近且该组未满规定容量的中心;
+                若容量已满，则分配给下一个最近、编号更小的可收分组；
+            */
             bool assign = false;
             for(auto& [dist, cid]: distances){
-                if(group_size[cid] < cap[cid]){
+                // 如果当前聚类没到上限，那么就分配；
+                if(groups[cid].size() < cap[cid]){
                     groups[cid].push_back(client);
-                    group_size[cid]++;
                     assign =true;
                     break;
                 }
             }
-
-            if(!assign){
-                groups[0].push_back(client);
-                group_size[0]++;
-            }
         }
 
-
+        // 聚类结束了，计算每个聚类新的中心；
         vector<vector<int>> new_centers(K, vector<int>(features_per_client, 0));
         for(int i=0; i<K; i++){
             if(groups[i].empty()){
                 new_centers[i] = centers[i];
             }else{
+                // 计算每个维度的均值
                 for(int j=0; j<features_per_client; j++){
                     int sum = 0;
+                    // 遍历当前分组所有客户，累加当前维度；
                     for(auto& cus: groups[i]){
                         sum+=cus[j];
                     }
+                    // 当前聚类i，当前维度j；
                     new_centers[i][j] = int(sum / groups[i].size());
                 }
             }
